@@ -89,6 +89,8 @@ input:focus,select:focus{border-color:#f59e0b}
 .col-map-row{display:flex;gap:10px;align-items:center;margin-bottom:6px}
 .col-map-row label{margin:0;min-width:100px;color:#94a3b8}
 .col-map-row select{flex:1}
+.names-box{width:100%;padding:12px 14px;background:#0f172a;border:1px solid #334155;border-radius:10px;color:#e2e8f0;font-size:15px;font-family:'Cairo',sans-serif;direction:rtl;outline:none}
+.names-box:focus{border-color:#f59e0b}
 </style>
 </head>
 <body>
@@ -248,9 +250,18 @@ input:focus,select:focus{border-color:#f59e0b}
   <div class="section">
     <div class="section-title">📜 Footer Names (Ticker)</div>
     <p style="font-size:13px;color:#64748b;margin-bottom:12px">One name per line. These people are removed from the main list and shown in the footer ticker. Names must match the Excel file exactly.</p>
-    <textarea id="footer-names" rows="10" style="width:100%;padding:12px 14px;background:#0f172a;border:1px solid #334155;border-radius:10px;color:#e2e8f0;font-size:15px;font-family:'Cairo',sans-serif;direction:rtl;outline:none"></textarea>
+    <textarea id="footer-names" class="names-box" rows="8"></textarea>
     <div id="footer-check" style="font-size:12px;color:#64748b;margin:8px 0 14px"></div>
     <button class="btn btn-primary" onclick="saveFooterNames()">💾 Save Footer Names</button>
+  </div>
+
+  <!-- HEADSET NAMES -->
+  <div class="section">
+    <div class="section-title">🎧 Headset Names (Icon)</div>
+    <p style="font-size:13px;color:#64748b;margin-bottom:12px">One name per line. These people stay in the main list and get a 🎧 icon after their name. Names must match the Excel file exactly.</p>
+    <textarea id="headset-names" class="names-box" rows="8"></textarea>
+    <div id="headset-check" style="font-size:12px;color:#64748b;margin:8px 0 14px"></div>
+    <button class="btn btn-primary" onclick="saveHeadsetNames()">💾 Save Headset Names</button>
   </div>
 
   <!-- PUBLISH -->
@@ -356,6 +367,7 @@ function applyMapping(){
 
   renderPreview();
   checkFooterMatches();
+  checkHeadsetMatches();
   document.getElementById('publish-btn').disabled = parsedData.length === 0;
 }
 
@@ -614,35 +626,50 @@ db.collection('leaderboard').doc('control').onSnapshot(doc => {
   }
 });
 
-// ── FOOTER NAMES ──
+// ── NAME LISTS (Footer + Headset) ──
 const DEFAULT_FOOTER = ['غلا ال حزام','مي سعيد','محمد الحلياني','هدى الجلعود','استقطاب المركز'];
-let footerLoaded = false;
+const DEFAULT_HEADSET = ['ناصر ال مسعود','عبدالرحمن عبدالوهاب','احمد الواهبي','سعد خالد','شامخ محمد','سعد عائض','مدي خالد'];
+let footerLoaded = false, headsetLoaded = false;
 
-function getFooterList(){
-  return document.getElementById('footer-names').value
+function getList(id){
+  return document.getElementById(id).value
     .split('\n').map(s=>s.trim()).filter(Boolean);
 }
 
-function checkFooterMatches(){
-  const el = document.getElementById('footer-check');
+function checkMatches(textareaId, checkId){
+  const el = document.getElementById(checkId);
   if(parsedData.length === 0){ el.textContent = 'Upload an Excel file to check which names match.'; return; }
   const excel = parsedData.map(e=>e.name.trim());
-  const missing = getFooterList().filter(n=>!excel.includes(n));
+  const missing = getList(textareaId).filter(n=>!excel.includes(n));
   el.innerHTML = missing.length
     ? '⚠️ Not found in Excel: <b style="color:#f87171">' + missing.join(' ، ') + '</b>'
     : '✅ All names match the Excel file.';
 }
+function checkFooterMatches(){ checkMatches('footer-names','footer-check'); }
+function checkHeadsetMatches(){ checkMatches('headset-names','headset-check'); }
 document.getElementById('footer-names').addEventListener('input', checkFooterMatches);
+document.getElementById('headset-names').addEventListener('input', checkHeadsetMatches);
 
 async function saveFooterNames(){
   try {
     await db.collection('leaderboard').doc('footer').set({
-      names: getFooterList(),
+      names: getList('footer-names'),
       updatedAt: firebase.firestore.FieldValue.serverTimestamp()
     });
     showSuccess('Footer names saved!');
     checkFooterMatches();
   } catch(err){ showError('Could not save footer names: ' + err.message); }
+}
+
+async function saveHeadsetNames(){
+  try {
+    await db.collection('leaderboard').doc('headset').set({
+      names: getList('headset-names'),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    showSuccess('Headset names saved!');
+    checkHeadsetMatches();
+  } catch(err){ showError('Could not save headset names: ' + err.message); }
 }
 
 db.collection('leaderboard').doc('footer').onSnapshot(doc=>{
@@ -651,6 +678,14 @@ db.collection('leaderboard').doc('footer').onSnapshot(doc=>{
   document.getElementById('footer-names').value = names.join('\n');
   footerLoaded = true;
   checkFooterMatches();
+});
+
+db.collection('leaderboard').doc('headset').onSnapshot(doc=>{
+  if(headsetLoaded && document.activeElement.id === 'headset-names') return; // don't overwrite while typing
+  const names = doc.exists ? (doc.data().names || []) : DEFAULT_HEADSET;
+  document.getElementById('headset-names').value = names.join('\n');
+  headsetLoaded = true;
+  checkHeadsetMatches();
 });
 
 // ── Drag and drop
